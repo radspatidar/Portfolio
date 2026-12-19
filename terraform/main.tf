@@ -43,8 +43,8 @@ resource "aws_cloudfront_origin_access_control" "portfolio-oac" {
 
 
 resource "aws_cloudfront_cache_policy" "portfolio_cache" {
-  name        = "${var.project_name}-cache-policy"
-  comment     = "Cache policy for React portfolio"
+  name    = "${var.project_name}-cache-policy"
+  comment = "Cache policy for React portfolio"
 
   min_ttl     = 0
   default_ttl = 3600
@@ -84,17 +84,17 @@ resource "aws_cloudfront_distribution" "portfolio-cf-distribution" {
     origin_access_control_id = aws_cloudfront_origin_access_control.portfolio-oac.id
   }
 
-    default_cache_behavior {
-        target_origin_id = "portfolio-s3-origin"
+  default_cache_behavior {
+    target_origin_id = "portfolio-s3-origin"
 
-        viewer_protocol_policy = "redirect-to-https"
+    viewer_protocol_policy = "redirect-to-https"
 
-        allowed_methods = ["GET", "HEAD"]
-        cached_methods  = ["GET", "HEAD"]
+    allowed_methods = ["GET", "HEAD"]
+    cached_methods  = ["GET", "HEAD"]
 
-        compress        = true
-        cache_policy_id = aws_cloudfront_cache_policy.portfolio_cache.id
-    }
+    compress        = true
+    cache_policy_id = aws_cloudfront_cache_policy.portfolio_cache.id
+  }
 
   restrictions {
     geo_restriction {
@@ -165,7 +165,7 @@ resource "aws_s3_object" "portfolio_files" {
 
   cache_control = startswith(each.value, "assets/") ? (
     "public, max-age=31536000, immutable"
-  ) : (
+    ) : (
     "no-cache, max-age=0, must-revalidate"
   )
 
