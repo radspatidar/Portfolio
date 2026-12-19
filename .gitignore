@@ -1,0 +1,23 @@
+# React
+node_modules/
+dist/
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+
+# Environment variables
+.env
+.env.*
+.vscode/
+.idea/
+
+.DS_Store
+Thumbs.db

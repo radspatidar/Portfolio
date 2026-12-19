@@ -1,0 +1,135 @@
+
+name: Deploy Portfolio to AWS
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: portfolio-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+  TF_VAR_bucket_name: ${{ vars.PORTFOLIO_BUCKET_NAME }}
+  TF_VAR_project_name: ${{ vars.PROJECT_NAME }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  deploy:
+    name: Build and Deploy Portfolio
+    runs-on: ubuntu-latest
+
+    steps:
+      # Stage 1: Checkout source code
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Stage 2: Setup Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      # Stage 3: Install dependencies
+      - name: Install dependencies
+        run: npm ci
+
+      # Stage 4: Build React portfolio
+      - name: Build portfolio
+        run: npm run build
+
+      # Stage 5: Verify production files
+      - name: Verify build files
+        run: |
+          test -f dist/index.html
+          ls -lah dist/
+          find dist/ -type f
+
+      # Stage 6: Authenticate with AWS OIDC
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: GitHubActions-Portfolio
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Stage 7: Verify AWS authentication
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      # Stage 8: Setup Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ vars.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      # Stage 9: Initialize Terraform
+      - name: Terraform Init
+        working-directory: terraform
+        run: terraform init -input=false
+
+      # Stage 10: Check formatting
+      - name: Terraform Format Check
+        working-directory: terraform
+        run: terraform fmt -check -recursive
+
+      # Stage 11: Validate configuration
+      - name: Terraform Validate
+        working-directory: terraform
+        run: terraform validate
+
+      # Stage 12: Generate deployment plan
+      - name: Terraform Plan
+        working-directory: terraform
+        run: terraform plan -input=false -lock-timeout=5m -out=tfplan
+
+      # Stage 13: Apply Terraform
+      - name: Terraform Apply
+        working-directory: terraform
+        run: terraform apply -input=false -lock-timeout=5m tfplan
+
+      # Stage 14: Invalidate CloudFront cache
+      - name: Invalidate CloudFront Cache
+        working-directory: terraform
+        run: |
+          DISTRIBUTION_ID=$(terraform output -raw cloudfront_distribution_id)
+
+          INVALIDATION_ID=$(aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/*" \
+            --query "Invalidation.Id" \
+            --output text)
+
+          aws cloudfront wait invalidation-completed \
+            --distribution-id "$DISTRIBUTION_ID" \
+            --id "$INVALIDATION_ID"
+
+      # Stage 15: Verify live portfolio
+      - name: Verify Portfolio Deployment
+        working-directory: terraform
+        run: |
+          PORTFOLIO_URL=$(terraform output -raw portfolio_url)
+
+          curl --fail --silent --show-error \
+            --retry 5 \
+            --retry-delay 10 \
+            "$PORTFOLIO_URL" \
+            --output /dev/null
+
+          echo "Portfolio deployed successfully!"
+          echo "Portfolio URL: $PORTFOLIO_URL"
+
+          echo "## Deployment Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "Portfolio URL: $PORTFOLIO_URL" >> "$GITHUB_STEP_SUMMARY"
