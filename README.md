@@ -6,32 +6,71 @@ A cloud-hosted React portfolio with an automated deployment pipeline using **AWS
 
 **Live portfolio:** [View website](https://d2806lgi0ihlxv.cloudfront.net) · **CI/CD:** [Workflow runs](https://github.com/radspatidar/Portfolio/actions)
 
+
 ## Architecture
 
 ```mermaid
-flowchart TD
-    DEV[Developer] -->|Push to main| GH[GitHub repository]
-    GH --> GA[GitHub Actions runner]
-    GA --> BUILD[Install dependencies and build React / Vite]
-    GA -->|Request OIDC token| OIDC[GitHub OIDC provider]
-    OIDC -->|Web identity token| STS[AWS STS]
-    STS -->|Temporary role credentials| GA
-    BUILD --> TF[Terraform init, fmt, validate, plan and apply]
-    GA --> TF
-    subgraph AWS[AWS Cloud]
-        STATE[(S3 remote state and lockfile)]
-        S3[(Private S3 portfolio bucket)]
-        CF[CloudFront distribution]
-        IAM[IAM deployment role]
-        STS -.->|Assume role| IAM
-        CF -->|Signed origin requests via OAC| S3
+%%{init: {"theme": "base", "themeVariables": {"darkMode": true, "background": "#0f172a", "fontFamily": "Arial, sans-serif", "fontSize": "13px", "lineColor": "#94a3b8", "edgeLabelBackground": "#1e293b", "textColor": "#cbd5e1"}, "flowchart": {"curve": "linear", "nodeSpacing": 35, "rankSpacing": 45}}}%%
+
+flowchart TB
+
+    DEV["Developer"]
+    GH["GitHub Repository"]
+
+    DEV -->|Push to main| GH
+
+    subgraph CI["CI/CD Pipeline · GitHub Actions"]
+        direction LR
+        BUILD["Build Application"]
+        AUTH["OIDC Authentication"]
+        TF["Terraform Deployment"]
+
+        BUILD --> AUTH --> TF
     end
-    TF <-->|State and locking| STATE
-    TF -->|Manage infrastructure and upload build| S3
-    TF -->|Manage configuration| CF
-    GA -->|Invalidate cache and verify deployment| CF
-    USER[Website visitors] -->|HTTPS| CF
+
+    GH --> BUILD
+
+    subgraph AWS["AWS Cloud"]
+        direction LR
+
+        IAM["IAM / STS<br/>Temporary Credentials"]
+        STATE[("S3 Remote State<br/>State & Locking")]
+        S3[("Private S3 Bucket<br/>Website Assets")]
+        CF["Amazon CloudFront<br/>Content Delivery"]
+
+        CF -->|Origin Access Control| S3
+    end
+
+    AUTH -.-> IAM
+    TF -.-> STATE
+    TF --> S3
+    TF --> CF
+
+    USER["Website Visitors"]
+    USER -->|HTTPS| CF
+
+    %% Professional dark color palette
+    classDef actor fill:#334155,stroke:#64748b,color:#e2e8f0
+    classDef pipeline fill:#253449,stroke:#64748b,color:#e2e8f0
+    classDef security fill:#35465c,stroke:#64748b,color:#e2e8f0
+    classDef storage fill:#29384a,stroke:#64748b,color:#e2e8f0
+    classDef delivery fill:#30475e,stroke:#64748b,color:#e2e8f0
+
+    %% Component styling
+    class DEV,GH,USER actor
+    class BUILD,AUTH,TF pipeline
+    class IAM security
+    class STATE,S3 storage
+    class CF delivery
+
+    %% Infrastructure boundaries
+    style CI fill:#1e293b,stroke:#475569,color:#cbd5e1
+    style AWS fill:#1e293b,stroke:#475569,color:#cbd5e1
+
+    %% Connection styling
+    linkStyle default stroke:#94a3b8,stroke-width:1.5px
 ```
+
 
 ## Key Features
 
